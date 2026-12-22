@@ -1,5 +1,5 @@
-# iFarm datashare consumer: reads iFarm farm events from Kafka and submits them as
-# Crop Sown intakes through the registry staff API.
+# iFarm datashare consumer: reads iFarm farm events from Kafka and sends each completed
+# activity, signed, to Crop Sown's Partner API.
 # Build from the repo root:
 #   docker build -t ifarm-datashare:<tag> .
 ARG PYTHON_IMAGE=python:3.11-slim
@@ -29,7 +29,7 @@ RUN pip install "/app[kafka]" \
     && mkdir -p /data /etc/ifarm-datashare \
     && chown ifarm:ifarm /data
 
-# Stored events, held events, drafts, failed messages and the audit log: mount a persistent volume here.
+# Stored events, held events, failed messages, sent-activity records and the audit log: mount a persistent volume here.
 VOLUME ["/data"]
 WORKDIR /data
 USER 1000

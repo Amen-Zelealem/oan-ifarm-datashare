@@ -12,7 +12,7 @@ from .models import DatashareEvent
 class RecordState:
     record_version: int | None
     event_id: str
-    state: str  # "draft", "final", "deleted"; Partner API: "held", "sending" or "sent"
+    state: str  # "held", "sending", "sent" or "deleted"; "draft" and "final" from the removed staff route
     submission_id: str | None = None
     root_id: str | None = None
     farmer_included: bool = False

@@ -15,12 +15,7 @@ from ifarm_datashare.models import DatashareEvent
 from ifarm_datashare.partner_api import PartnerApi, parse_partner_settings
 from ifarm_datashare.populate import EventPopulator
 from ifarm_datashare.records import RecordState
-from ifarm_datashare.registry_intake import (
-    RegistryApiError,
-    RegistryIntakeSubmitter,
-    RegistryUnavailable,
-    parse_registry_intake_config,
-)
+from ifarm_datashare.registry import RegistryApiError, RegistryUnavailable, parse_registry_config
 
 KEY = Ed25519PrivateKey.generate()
 PEM = KEY.private_bytes(
@@ -29,9 +24,8 @@ RAW = {"base_url": "http://partner/", "sender_id": "ifarm_datashare", "key_id": 
 
 
 def _config():
-    return parse_registry_intake_config(
-        {"enabled": True, "route": "partner", "value_maps": {"commodity": {"Tef": "teff"}}},
-        fallback_timeout=1, fallback_retries=1, fallback_bearer_token=None)
+    return parse_registry_config(
+        {"enabled": True, "value_maps": {"commodity": {"Tef": "teff"}}}, fallback_timeout=1)
 
 
 @pytest.fixture
@@ -152,18 +146,14 @@ def test_unreadable_content_can_be_corrected_by_a_newer_version(tmp_path, api):
     assert _run(tmp_path, api, _event(4, "changed")) == ["direct"]
 
 
-def test_switching_routes_never_creates_a_second_intake(tmp_path, api):
-    _run(tmp_path, api, _event(3))
-    staff = EventPopulator(tmp_path / "approval_queue", tmp_path / "direct_applied",
-                           registry_submitter=RegistryIntakeSubmitter(_config()))
-    assert staff.populate(_event(4, "changed"), require_approval=False).mode == "review"
-
-    staff.ledger.save(_event(3), RecordState(3, "e3-completed", "draft", "sub-1", "root-1"))
-    assert _run(tmp_path, api, _event(5)) == ["review"]
-    assert len(api.requests) == 1
+def test_an_intake_recorded_by_an_earlier_version_is_never_sent_again(tmp_path, api):
+    populator = EventPopulator(tmp_path / "approval_queue", tmp_path / "direct_applied", partner_api=api)
+    populator.ledger.save(_event(3), RecordState(3, "e3-completed", "final", "sub-1", "root-1"))
+    assert _run(tmp_path, api, _event(4)) == ["review"]
+    assert api.requests == []
 
 
-def test_partner_route_without_its_settings_does_not_start(monkeypatch):
+def test_partner_api_without_its_settings_does_not_start(monkeypatch):
     monkeypatch.delenv(partner_api.SIGNING_KEY_ENV, raising=False)
     with pytest.raises(ValueError, match="key_id, IFARM_PARTNER_SIGNING_KEY"):
         parse_partner_settings({**RAW, "key_id": ""})

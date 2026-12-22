@@ -11,10 +11,10 @@ from urllib import error, parse, request
 from jwt.api_jws import PyJWS
 
 from .models import DatashareEvent
-from .registry_intake import (
+from .registry import (
     PAYLOAD_REFUSED_STATUSES,
     RegistryApiError,
-    RegistryIntakeConfig,
+    RegistryConfig,
     RegistryUnavailable,
     _error_text,
     _exact_number,
@@ -49,7 +49,7 @@ def parse_partner_settings(raw: dict[str, Any]) -> PartnerSettings:
     if not signing_key:
         missing.append(SIGNING_KEY_ENV)
     if missing:
-        raise ValueError(f"route partner needs {', '.join(missing)}")
+        raise ValueError(f"the Partner API needs {', '.join(missing)}")
     send_when = {**DEFAULT_SEND_WHEN, **(raw.get("send_when") or {})}
     for share_id, moments in send_when.items():
         if not isinstance(moments, list) or not moments:
@@ -66,7 +66,7 @@ def parse_partner_settings(raw: dict[str, Any]) -> PartnerSettings:
 
 
 class PartnerApi:
-    def __init__(self, config: RegistryIntakeConfig, settings: PartnerSettings) -> None:
+    def __init__(self, config: RegistryConfig, settings: PartnerSettings) -> None:
         self.config = config
         self.settings = settings
         self._sign({})  # an unusable key stops the start, not the first message

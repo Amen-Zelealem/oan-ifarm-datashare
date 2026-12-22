@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from .registry_intake import RegistryUnavailable
+from .registry import RegistryUnavailable
 
 # Held for one event, registry calls included; those time out, so this is plenty.
 WAIT_SECONDS = 600

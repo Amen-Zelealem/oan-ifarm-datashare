@@ -9,16 +9,10 @@ from collections import Counter
 from pathlib import Path
 
 from .config import load_config
-from .consumer import (
-    Pipeline, adopt_earlier_intakes, build_pipeline, process_json_text, process_payload, run_forever,
-)
+from .consumer import Pipeline, build_pipeline, process_json_text, process_payload, run_forever
 from .models import DatashareEvent
 from .populate import EventPopulator
-from .registry_intake import (
-    RegistryIntakeSubmitter,
-    RegistryUnavailable,
-    parse_registry_intake_config,
-)
+from .registry import RegistryUnavailable
 from .store import EventStore
 
 
@@ -38,10 +32,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("summary", help="Show counts by share_id and moment from stored events")
     sub.add_parser(
         "retry",
-        help="Apply held events, drafts and set-aside messages again (after fixing the cause)",
+        help="Apply held events and set-aside messages again (after fixing the cause)",
     )
     audit = sub.add_parser(
-        "audit", help="Show what was received and what the registry stored, per event"
+        "audit", help="Show what was received and what was sent, per event"
     )
     audit.add_argument("--last", type=int, default=20, help="How many events to show (default 20)")
 
@@ -78,7 +72,6 @@ def main(argv: list[str] | None = None) -> int:
 
 def retry_pending(pipeline: Pipeline) -> int:
     """Re-apply every held event and set-aside message; report what is left."""
-    adopt_earlier_intakes(pipeline)
     approval_dir = pipeline.populator.approval_directory
     counts: Counter[str] = Counter()
 
@@ -104,17 +97,6 @@ def retry_pending(pipeline: Pipeline) -> int:
         if not isinstance(message, dict):
             logging.error("not a readable event, fix it by hand: %s", path)
             counts["unreadable"] += 1
-            continue
-        counts[_retry_one(pipeline, message, path)] += 1
-
-    for path in sorted(pipeline.populator.drafts_directory.glob("*/*.json")):
-        note = _read_pending(path)
-        if note is None:
-            continue
-        message = pipeline.store.load(str(note.get("event_id")))
-        if message is None:
-            logging.error("draft event not in the event store event_id=%s", note.get("event_id"))
-            counts["missing"] += 1
             continue
         counts[_retry_one(pipeline, message, path)] += 1
 
@@ -148,15 +130,13 @@ def _retry_one(pipeline: Pipeline, message: dict, path: Path) -> str:
 
 
 def _state(pipeline: Pipeline, message: dict) -> str:
-    """Where an event stands now: applied, review, draft, still_held or superseded."""
+    """Where an event stands now: applied, review, still_held or superseded."""
     populator = pipeline.populator
     name = f"{_safe(str(message.get('share_id')))}/{_safe(str(message.get('event_id')))}.json"
     if (populator.direct_directory / name).is_file():
         return "applied"
     if (populator.review_directory / name).is_file():
         return "review"
-    if (populator.drafts_directory / name).is_file():
-        return "draft"
     held = populator.approval_directory / name
     try:
         if json.loads(held.read_text(encoding="utf-8")).get("mode") == "held":
@@ -174,7 +154,7 @@ def _safe(value: str) -> str:
 
 
 def audit_report(config, limit: int) -> int:
-    """Print the latest audit lines: what was received and what the registry stored."""
+    """Print the latest audit lines: what was received and what was sent."""
     from .audit import summary_line
 
     files = sorted(config.audit_directory.glob("*.jsonl"))
@@ -189,18 +169,9 @@ def audit_report(config, limit: int) -> int:
     for report in lines[-limit:]:
         print(f"{report['at'][:19]}  {summary_line(report)}")
         for key, section in report["sections"].items():
-            details = []
-            for name in ("required_empty", "not_on_form", "unverified_codes"):
-                if section.get(name):
-                    details.append(f"{name}: {', '.join(map(str, section[name]))}")
-            for item in section.get("mismatched", []):
-                details.append(f"MISMATCH {item['field']}: sent {item['sent']!r} stored {item['stored']!r}")
+            print(f"    {key}: received {len(section['received'])} fields")
             for item in section.get("translated", []):
-                details.append(f"translated {item['field']}: {item['from']!r} -> {item['to']!r}")
-            stored = f" stored {section['stored_ok']}/{section['compared']}" if "compared" in section else ""
-            print(f"    {key}: received {len(section['received'])} fields{stored}")
-            for line in details:
-                print(f"        {line}")
+                print(f"        translated {item['field']}: {item['from']!r} -> {item['to']!r}")
     outcomes = Counter(r["outcome"] for r in lines)
     print("\ntotals: " + ", ".join(f"{k}={v}" for k, v in sorted(outcomes.items())) + f" (events audited: {len(lines)})")
     return 0
@@ -268,7 +239,6 @@ def _replay_samples(args: argparse.Namespace) -> int:
         direct_timeout_seconds=_read_int_env("IFARM_DIRECT_TIMEOUT_SECONDS", default=15),
         direct_bearer_token=os.environ.get("IFARM_DIRECT_BEARER_TOKEN", "").strip() or None,
         direct_retry_attempts=_read_int_env("IFARM_DIRECT_RETRY_ATTEMPTS", default=3),
-        registry_submitter=_build_registry_submitter(config_path),
     )
     require_approval = _read_bool_env("IFARM_REQUIRE_APPROVAL", default=True)
     created = 0
@@ -370,25 +340,6 @@ def _read_int_env(name: str, default: int) -> int:
     if value <= 0:
         raise ValueError(f"{name} must be > 0; got: {value}")
     return value
-
-
-def _build_registry_submitter(config_path: str | None) -> RegistryIntakeSubmitter | None:
-    if not config_path:
-        return None
-    import yaml
-
-    path = Path(config_path)
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    registry_raw = raw.get("registry_api") or {}
-    cfg = parse_registry_intake_config(
-        registry_raw,
-        fallback_timeout=_read_int_env("IFARM_DIRECT_TIMEOUT_SECONDS", default=15),
-        fallback_retries=_read_int_env("IFARM_DIRECT_RETRY_ATTEMPTS", default=3),
-        fallback_bearer_token=os.environ.get("IFARM_DIRECT_BEARER_TOKEN", "").strip() or None,
-    )
-    if not cfg.enabled:
-        return None
-    return RegistryIntakeSubmitter(cfg)
 
 
 def _load_dotenv() -> None:

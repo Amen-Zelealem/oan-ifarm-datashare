@@ -40,7 +40,6 @@ class AppConfig:
     direct_retry_attempts: int
     registry_api: dict[str, Any]
     failed_directory: Path = Path("data/failed")
-    drafts_directory: Path = Path("data/drafts")
     audit_directory: Path = Path("data/audit")
     records_directory: Path = Path("data/records")
     review_directory: Path = Path("data/review")
@@ -89,7 +88,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         direct_dir = (config_path.parent / direct_dir).resolve()
 
     failed_dir = _resolve_dir(config_path, processing_raw.get("failed_directory"), "./data/failed")
-    drafts_dir = _resolve_dir(config_path, processing_raw.get("drafts_directory"), "./data/drafts")
     audit_dir = _resolve_dir(config_path, processing_raw.get("audit_directory"), "./data/audit")
 
     records_dir = _resolve_dir(config_path, processing_raw.get("records_directory"), "./data/records")
@@ -146,7 +144,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         direct_retry_attempts=direct_retry_attempts,
         registry_api=registry_api,
         failed_directory=failed_dir,
-        drafts_directory=drafts_dir,
         audit_directory=audit_dir,
         records_directory=records_dir,
         review_directory=review_dir,

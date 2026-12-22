@@ -9,7 +9,7 @@ resources:
   - configmap.yaml
   - pvc.yaml
   - deployment.yaml
-  # - cronjob-retry.yaml   # optional: retry held events and drafts every 30 min (see the file)
+  # - cronjob-retry.yaml   # optional: retry held and set-aside events every 30 min (see the file)
 
 # The develop pipeline pushes <account>.dkr.ecr.ap-south-1.amazonaws.com/eoan/cropsown-registry/ifarm-datashare
 # with the tag <version>-develop.<build> (e.g. 1.0.0-develop.323): use the tag of the build to deploy.

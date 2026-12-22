@@ -1,5 +1,5 @@
-# OPTIONAL: apply held events, drafts and set-aside messages again every 30 minutes
-# (for example drafts whose farmer has since been registered). Enable it in kustomization.yaml.
+# OPTIONAL: apply held events and set-aside messages again every 30 minutes
+# (for example after Crop Sown was unreachable). Enable it in kustomization.yaml.
 #
 # The data volume is ReadWriteOnce, so the job is pinned to the node the consumer runs on.
 # Without the CronJob, run it by hand:
@@ -44,13 +44,9 @@ spec:
                 - name: IFARM_DATASHARE_PASSWORD
                   valueFrom:
                     secretKeyRef: {name: ifarm-datashare-secrets, key: IFARM_DATASHARE_PASSWORD}
-                - name: IFARM_REGISTRY_CLIENT_SECRET
-                  valueFrom:
-                    secretKeyRef: {name: ifarm-datashare-secrets, key: IFARM_REGISTRY_CLIENT_SECRET}
-                # Only for route partner.
                 - name: IFARM_PARTNER_SIGNING_KEY
                   valueFrom:
-                    secretKeyRef: {name: ifarm-datashare-secrets, key: IFARM_PARTNER_SIGNING_KEY, optional: true}
+                    secretKeyRef: {name: ifarm-datashare-secrets, key: IFARM_PARTNER_SIGNING_KEY}
               volumeMounts:
                 - name: config
                   mountPath: /etc/ifarm-datashare/config.yaml

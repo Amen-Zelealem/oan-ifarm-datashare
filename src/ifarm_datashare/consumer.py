@@ -9,17 +9,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .audit import Auditor, FormCatalog
+from .audit import Auditor
 from .config import AppConfig
 from .locking import exclusive
 from .models import DatashareEvent
 from .partner_api import PartnerApi, parse_partner_settings
 from .populate import EventPopulator
-from .registry_intake import (
-    RegistryIntakeSubmitter,
-    RegistryUnavailable,
-    parse_registry_intake_config,
-)
+from .registry import RegistryUnavailable, parse_registry_config
 from .store import EventStore
 
 logger = logging.getLogger(__name__)
@@ -107,19 +103,12 @@ class Pipeline:
 
 
 def build_pipeline(config: AppConfig) -> Pipeline:
-    registry_config = parse_registry_intake_config(
-        config.registry_api,
-        fallback_timeout=config.direct_timeout_seconds,
-        fallback_retries=config.direct_retry_attempts,
-        fallback_bearer_token=config.direct_bearer_token,
-    )
-    registry_submitter = partner_api = None
-    if registry_config.enabled and registry_config.route == "partner":
+    registry_config = parse_registry_config(config.registry_api, fallback_timeout=config.direct_timeout_seconds)
+    partner_api = None
+    if registry_config.enabled:
         partner_api = PartnerApi(
             registry_config, parse_partner_settings(config.registry_api.get("partner") or {})
         )
-    elif registry_config.enabled:
-        registry_submitter = RegistryIntakeSubmitter(registry_config)
     populator = EventPopulator(
         approval_directory=config.approval_directory,
         direct_directory=config.direct_directory,
@@ -127,16 +116,10 @@ def build_pipeline(config: AppConfig) -> Pipeline:
         direct_timeout_seconds=config.direct_timeout_seconds,
         direct_bearer_token=config.direct_bearer_token,
         direct_retry_attempts=config.direct_retry_attempts,
-        registry_submitter=registry_submitter,
         partner_api=partner_api,
-        drafts_directory=config.drafts_directory,
         records_directory=config.records_directory,
         review_directory=config.review_directory,
-        auditor=Auditor(
-            config.audit_directory,
-            FormCatalog(registry_submitter) if registry_submitter else None,
-            registry_submitter,
-        ),
+        auditor=Auditor(config.audit_directory),
     )
     return Pipeline(
         store=EventStore(config.store.directory),
@@ -145,11 +128,6 @@ def build_pipeline(config: AppConfig) -> Pipeline:
         require_approval=config.require_approval,
         registry_enabled=registry_config.enabled,
     )
-
-
-def adopt_earlier_intakes(pipeline: Pipeline) -> int:
-    with exclusive(pipeline.store.directory / ".lock"):
-        return pipeline.populator.adopt_earlier_intakes(pipeline.store.load)
 
 
 def handle_message(pipeline: Pipeline, raw: bytes, *, partition: int, offset: int) -> bool:
@@ -206,7 +184,6 @@ def build_kafka_consumer(config: AppConfig):
 
 def run_forever(config: AppConfig) -> None:
     pipeline = build_pipeline(config)
-    adopt_earlier_intakes(pipeline)
     consumer = build_kafka_consumer(config)
     topic = config.kafka.topic
     consumer.subscribe([topic])

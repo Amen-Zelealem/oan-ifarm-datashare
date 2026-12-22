@@ -1,5 +1,5 @@
-# Stored events, held events, drafts, failed messages and the audit log.
-# Losing this volume loses every held event and draft that `retry` would complete.
+# Stored events, held events, failed messages, the record of sent activities and the audit log.
+# Losing this volume loses every held event, and the record that stops an activity being sent twice.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
