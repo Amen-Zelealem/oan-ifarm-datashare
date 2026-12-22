@@ -194,7 +194,7 @@ class EventPopulator:
 
         completed = self.partner_api.is_complete(event) or bool(known and known.completed)
         waiting = RecordState(event.record_version, event.event_id, "held", completed=completed)
-        reason = farmer_identity_issue(event) if completed else "not_complete"
+        reason = farmer_identity_issue(event, fayda_id_enough=True) if completed else "not_complete"
         if reason:
             payload = self._payload_for(event, "held")
             payload["hold_reason"] = reason

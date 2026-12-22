@@ -114,6 +114,14 @@ def test_completed_activity_without_farmer_id_is_sent_when_a_later_version_names
     assert _sent(api) == ["e4-changed"] and _files(tmp_path, "approval_queue") == []
 
 
+def test_completed_activity_with_only_a_fayda_id_is_sent_for_the_registry_to_find_the_farmer(tmp_path, api):
+    event = _event(3, farmer_id=None)
+    event.record["crop_farmer_lookup"] = [{"fayda_fan_id": "1234567890123456"}]
+    assert _run(tmp_path, api, event) == ["direct"]
+    _, body = api.requests[0]
+    assert body["message"]["payload"]["record"]["crop_farmer_lookup"][0]["fayda_id"] == "1234567890123456"
+
+
 def test_planning_is_sent_when_planned(tmp_path, api):
     assert _run(tmp_path, api, _event(1, "planned", share_id="planning")) == ["direct"]
 

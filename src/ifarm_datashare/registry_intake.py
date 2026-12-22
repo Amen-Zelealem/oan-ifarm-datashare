@@ -47,14 +47,22 @@ logger = logging.getLogger(__name__)
 
 
 
-def farmer_identity_issue(event: DatashareEvent) -> str | None:
-    """Why the registry would refuse this event's Farmer lookup, or None when it is complete."""
+FAYDA_KEYS = ("fayda_id", "fayda_fan_id", "fayda_fin")
+
+
+def farmer_identity_issue(event: DatashareEvent, *, fayda_id_enough: bool = False) -> str | None:
+    """Why the registry would refuse this event's Farmer lookup, or None when it is complete.
+
+    fayda_id_enough: the Partner API route, whose enricher finds the Farmer ID from a Fayda ID."""
     rows = _as_rows(event.record.get("crop_farmer_lookup"))
     if not rows:
         return "farmer_lookup_missing"
     for row in rows:
-        if not _filled(row.get("farmer_id")):
-            return "farmer_id_missing"
+        if _filled(row.get("farmer_id")):
+            continue
+        if fayda_id_enough and any(_filled(row.get(key)) for key in FAYDA_KEYS):
+            continue
+        return "farmer_id_missing"
     return None
 
 
