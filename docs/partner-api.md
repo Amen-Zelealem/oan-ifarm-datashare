@@ -1,6 +1,6 @@
 # iFarm through the Partner API
 
-The iFarm consumer (`integrations/ifarm-datashare`) can deliver to the registry in two ways, chosen by
+The iFarm consumer (`ifarm-datashare`) can deliver to the registry in two ways, chosen by
 `registry_api.route` in its config:
 
 | `route` | What happens |
@@ -58,9 +58,9 @@ and no second intake is created. Keep the data volume: it holds that record.
 
 | Piece | Where |
 |---|---|
-| Signing and sending | `integrations/ifarm-datashare/src/ifarm_datashare/partner_api.py` |
+| Signing and sending | `src/ifarm_datashare/partner_api.py` |
 | Wait, send once, review | `_send_once` in `populate.py` |
-| Data model, key paths, patterns, template rows | the `ifarm_to_crop_intake` rows under `meta_data/` |
-| Template | `templates/ifarm_to_crop_intake.j2` |
-| Repeated messages | `farmer_reference/ingest.py` |
-| Tests | `integrations/ifarm-datashare/tests/test_partner_api.py`, `cropsown-extension/tests/test_ifarm_intake.py` |
+| Data model, key paths, patterns, template rows (cropsown-regsitry) | the `ifarm_to_crop_intake` rows under `cropsown-extension/.../meta_data/` |
+| Template (cropsown-regsitry) | `cropsown-extension/.../templates/ifarm_to_crop_intake.j2` |
+| Repeated messages (cropsown-regsitry) | `cropsown-extension/.../farmer_reference/ingest.py` |
+| Tests | `tests/test_partner_api.py`; in cropsown-regsitry, `cropsown-extension/tests/test_ifarm_intake.py` |
